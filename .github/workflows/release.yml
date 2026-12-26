@@ -2,6 +2,16 @@ name: Windows release
 on:
   push:
     tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '重试已有的版本标签，例如 v1.2.1'
+        required: true
+        type: string
+
+concurrency:
+  group: windows-release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -10,12 +20,18 @@ jobs:
   release:
     runs-on: windows-2022
     timeout-minutes: 15
+    env:
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
     defaults:
       run:
         shell: powershell
     steps:
+      - name: Validate release tag
+        run: |
+          if ($env:RELEASE_TAG -cnotmatch '^v\d+\.\d+\.\d+$') { throw 'Expected a version tag.' }
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
           persist-credentials: false
       - name: Build and verify an offline client
         run: |
@@ -26,7 +42,7 @@ jobs:
           .\client\build.ps1
           $exe = Get-Item -LiteralPath '.\client\老吴.exe'
           $version = $exe.VersionInfo.FileVersion -replace '\.0$', ''
-          if ($env:GITHUB_REF_NAME -cnotmatch '^v\d+\.\d+\.\d+$' -or $env:GITHUB_REF_NAME -cne "v$version") {
+          if ($env:RELEASE_TAG -cne "v$version") {
             throw 'Release tag does not match the compiled client version.'
           }
           $assembly = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($exe.FullName))
@@ -53,5 +69,5 @@ jobs:
 
           SHA256  $hash
           "@
-          gh release create $env:GITHUB_REF_NAME LaoWu.exe --verify-tag --title "老吴 $env:GITHUB_REF_NAME" --notes "$notes"
+          gh release create $env:RELEASE_TAG LaoWu.exe --verify-tag --title "老吴 $env:RELEASE_TAG" --notes "$notes"
           if ($LASTEXITCODE -ne 0) { throw 'Release upload failed.' }
