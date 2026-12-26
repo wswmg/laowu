@@ -8,6 +8,10 @@
 
 ## 第一次运行
 
+**[下载 Windows 版 LaoWu.exe](https://github.com/wswmg/laowu/releases/latest/download/LaoWu.exe)** · [查看所有版本和校验值](https://github.com/wswmg/laowu/releases)
+
+下载后双击运行即可。想从源码构建时，再执行下面的命令。
+
 在 64 位 Windows 10 / 11 上使用 Windows PowerShell 5.1 和 .NET Framework 4.8。从仓库根目录执行以下两行，客户端会将 26 张图集打包进一个 EXE。
 
 ```powershell
@@ -67,3 +71,9 @@
 .\feedtest\run.ps1
 .\upgradetest\run.ps1
 ```
+
+## 发布新版本
+
+在 `client/Main.cs` 中同步提高两个版本号，检查变更并提交到本地 `main`。执行 `.\publish-version.ps1 -WhatIf` 可以预检，执行 `.\publish-version.ps1` 会将已提交的源码和对应的版本标签一起推送至 GitHub。
+
+标签会触发 [Windows 构建流程](.github/workflows/release.yml)。GitHub 从干净的源码编译，通过离线配置检查和客户端测试后发布 EXE 和 SHA-256 校验值。此流程不会部署大厅或向自建客户端推送更新。

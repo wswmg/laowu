@@ -1,0 +1,57 @@
+name: Windows release
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build and verify an offline client
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($file in 'client/Endpoints.local.cs','client/server.txt','releases/public-key.xml') {
+            if (Test-Path -LiteralPath $file) { throw "Private configuration found in $file" }
+          }
+          .\client\build.ps1
+          $exe = Get-Item -LiteralPath '.\client\老吴.exe'
+          $version = $exe.VersionInfo.FileVersion -replace '\.0$', ''
+          if ($env:GITHUB_REF_NAME -cnotmatch '^v\d+\.\d+\.\d+$' -or $env:GITHUB_REF_NAME -cne "v$version") {
+            throw 'Release tag does not match the compiled client version.'
+          }
+          $assembly = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($exe.FullName))
+          $endpoints = $assembly.GetType('LaoWu.Endpoints',$true)
+          foreach ($field in 'Primary','Backup','Origin','Mirror') {
+            $value = $endpoints.GetField($field, [Reflection.BindingFlags]'Static,NonPublic').GetValue($null)
+            if ($value -cne '') { throw "Expected an empty $field" }
+          }
+          if ($assembly.GetManifestResourceInfo('releasePublicKey')) { throw 'Unexpected embedded public key' }
+          Copy-Item -LiteralPath $exe.FullName -Destination LaoWu.exe
+      - name: Test desktop interactions, updates and rollback
+        run: |
+          .\dragtest\run.ps1
+          .\feedtest\run.ps1
+          .\upgradetest\run.ps1
+      - name: Publish only the verified executable
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $hash = (Get-FileHash -LiteralPath LaoWu.exe -Algorithm SHA256).Hash
+          $notes = @"
+          Windows 桌宠，下载 LaoWu.exe 后直接运行。首次启动默认离线，右键可以叫来陪练。
+          和朋友联机时，在「大厅设置 → 修改大厅地址」填入你们自己的地址。
+
+          SHA256  $hash
+          "@
+          gh release create $env:GITHUB_REF_NAME LaoWu.exe --verify-tag --title "老吴 $env:GITHUB_REF_NAME" --notes "$notes"
+          if ($LASTEXITCODE -ne 0) { throw 'Release upload failed.' }
