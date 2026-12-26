@@ -1,0 +1,20 @@
+{
+  "name": "example-cat-lobby",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "老吴 · 一个共享的桌面猫猫大厅",
+  "scripts": {
+    "dev": "wrangler dev --local --ip 127.0.0.1 --port 8787 --show-interactive-dev-session=false",
+    "test": "node tests/local.mjs",
+    "test:network": "node tests/local.mjs --network",
+    "test:timeout": "node tests/local.mjs --timeout",
+    "check": "wrangler deploy --dry-run"
+  },
+  "devDependencies": {
+    "wrangler": "4.177.0"
+  },
+  "optionalDependencies": {
+    "node-win-x64": "22.24.0"
+  }
+}

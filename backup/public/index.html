@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>老吴 · 备用入口网络自检</title>
+  <style>
+    *{box-sizing:border-box}
+    body{margin:0;background:#f6f4ed;color:#202c2b;font:16px/1.65 "Microsoft YaHei","PingFang SC",sans-serif}
+    main{max-width:670px;margin:clamp(28px,9vh,96px) auto 32px;padding:0 22px}
+    header{display:flex;align-items:center;gap:18px;margin:0 0 25px}
+    .cat{display:block;flex:0 0 70px}
+    h1,h2,p{margin:0}
+    h1{font-size:clamp(22px,5.2vw,32px);letter-spacing:-.04em;line-height:1.35}
+    header p{font-size:14px;color:#526360;margin-top:5px}
+    article{overflow:hidden;background:#fffefa;border:1px solid #dedfd6;border-radius:22px;box-shadow:0 5px 0 #e9e8df}
+    section{padding:23px 26px}
+    section+section{border-top:1px solid #e9e8df}
+    h2{font-size:18px}
+    .row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+    .test{padding-top:13px}
+    .test b{display:inline-flex;align-items:center;gap:7px;font-size:14px;color:#665628}
+    .test b:before{content:"";width:9px;height:9px;border-radius:50%;background:currentColor}
+    .test b[data-ok=yes]{color:#08755c}
+    .test b[data-ok=no]{color:#b33e2c}
+    button,input{font:inherit;border-radius:11px}
+    button{border:0;background:#204b41;color:white;font-weight:bold;padding:10px 17px;cursor:pointer;flex-shrink:0}
+    button:focus-visible,input:focus{outline:3px solid #c9ab36;outline-offset:2px}
+    #retry{color:#22554b;background:#ecf1ec;font-size:14px;padding:6px 13px}
+    button:disabled{opacity:.6;cursor:wait}
+    #summary{border-radius:12px;background:#f0f3ed;margin-top:18px;padding:12px 15px;font-size:14px;color:#375048}
+    #summary[data-ok=no]{background:#f8eee4;color:#88452b}
+    .steps{margin-top:8px;font-size:15px}
+    .address{display:flex;margin-top:15px;gap:8px}
+    input{width:100%;min-width:0;background:white;border:1px solid #cfd7d1;font:14px/1.5 Consolas,monospace;padding:10px 11px;color:#19342d}
+    #copied{font-size:14px;color:#27574a;margin-top:7px}
+    #copied:empty{margin:0}
+    footer{margin:20px auto 0;text-align:center;font-size:13px;color:#5c6865}
+    @media(max-width:520px){
+      main{padding:0 14px}header{gap:10px}header p{font-size:13px}.cat{flex-basis:50px}
+      section{padding:20px 17px}.address{flex-direction:column}.address input{font-size:clamp(11px,3.45vw,14px)}
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <svg class="cat" viewBox="0 0 80 80" aria-hidden="true">
+        <circle cx="40" cy="40" r="40" fill="#f6d772"/>
+        <path d="M14 35 17 13 31 24Q40 21 50 24L64 14 66 36Q78 64 40 66T14 35" fill="#1c2c2b"/>
+        <g fill="#fffdf2"><ellipse cx="30" cy="40" rx="8" ry="10"/><ellipse cx="52" cy="40" rx="9" ry="9"/></g>
+        <g fill="#1c2c2b"><circle cx="34" cy="39" r="3.7"/><circle cx="48" cy="39" r="3.7"/></g>
+        <path d="M37 51Q41 48 45 51L41 55Z" fill="#fdac99"/>
+      </svg>
+      <div><h1>已打开老吴备用入口</h1><p>这里和原来的游戏大厅相通，朋友们不用换房间。</p></div>
+    </header>
+    <article>
+      <section>
+        <div class="row"><h2>网络自检</h2><button id="retry" type="button" disabled>重新检测</button></div>
+        <div class="row test"><span>大厅服务</span><b id="health">等待检测</b></div>
+        <div class="row test"><span>实时连接</span><b id="socket">等待检测</b></div>
+        <p id="summary" role="status">正在检测，最多需要 8 秒。</p>
+        <noscript>请开启 JavaScript 后刷新页面，查看检测结果和大厅地址。</noscript>
+      </section>
+      <section>
+        <h2>切换到这个大厅</h2>
+        <p class="steps">右键猫咪，打开「大厅设置」→「修改大厅地址」。粘贴下面的地址，点「保存并连接」。</p>
+        <div class="address">
+          <input id="address" aria-label="备用大厅地址" readonly spellcheck="false">
+          <button type="button" id="copy" disabled>复制地址</button>
+        </div>
+        <p id="copied" role="status"></p>
+      </section>
+    </article>
+    <footer>自检不会加入大厅，不会发送昵称或聊天内容。</footer>
+  </main>
+  <script>
+    const el = id => document.getElementById(id);
+    const timeout = 8000;
+    const socketUrl = (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws";
+    el("address").value = socketUrl;
+    el("copy").disabled = false;
+    function show(id, text, ok) {
+      el(id).textContent = text;
+      el(id).dataset.ok = ok === undefined ? "" : ok ? "yes" : "no";
+    }
+    async function testHealth() {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeout);
+      try {
+        const r = await fetch("/health", {cache:"no-store", credentials:"omit", redirect:"error", signal:controller.signal});
+        return r.ok && (await r.json()).service === "laowu";
+      } catch { return false; }
+      finally { clearTimeout(timer); }
+    }
+    function testSocket() {
+      return new Promise(resolve => {
+        let socket, done = false;
+        const timer = setTimeout(() => finish(false), timeout);
+        function finish(ok) {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          if (socket) try { socket.close(); } catch {}
+          resolve(ok);
+        }
+        try {
+          socket = new WebSocket(socketUrl);
+          socket.onopen = () => {
+            if (done) return;
+            try { socket.send(JSON.stringify({type:"ping"})); } catch { finish(false); }
+          };
+          socket.onmessage = e => {
+            try { finish(JSON.parse(e.data).type === "pong"); } catch { finish(false); }
+          };
+          socket.onerror = socket.onclose = () => finish(false);
+        } catch { finish(false); }
+      });
+    }
+    async function run() {
+      el("retry").disabled = true;
+      show("summary", "正在检测，最多需要 8 秒。");
+      async function check(id, fn) {
+        show(id, "检测中");
+        let ok = false;
+        try { ok = await fn(); } catch {}
+        show(id, ok ? "正常" : "未连通", ok);
+        return ok;
+      }
+      const [h, w] = await Promise.all([check("health", testHealth), check("socket", testSocket)]);
+      const message = h && w ? "连接正常。可以复制下方地址，在游戏里切换到备用入口。"
+        : w ? "实时连接正常，大厅服务检测暂时失败。可以重测或直接在游戏里试用。"
+        : h ? "大厅服务正常，但实时连接没有响应。请稍后重测，或换个网络再试。"
+        : "页面可以打开，但暂时连不上大厅。请确认网络正常，稍后重新检测。";
+      show("summary", message, h && w);
+      el("retry").disabled = false;
+    }
+    el("retry").addEventListener("click", run);
+    el("copy").addEventListener("click", async () => {
+      const address = el("address");
+      try {
+        await navigator.clipboard.writeText(address.value);
+        el("copied").textContent = "地址已复制。";
+      } catch {
+        address.focus();
+        address.select();
+        el("copied").textContent = "地址已选中，请按 Ctrl+C 或长按复制。";
+      }
+    });
+    run();
+  </script>
+</body>
+</html>
